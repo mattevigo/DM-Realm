@@ -47,7 +47,18 @@ ac: 16
 ## Identità
 
 Cieca, a volte: [[Accecato]].
+
+## Build
+
+### Equipment
+
+- [[Scudo]], impugnato
+- [[Segreto|Oggetto segreto]]
+- **Monete:** 12 mo
 MD
+mkdir -p "$W/Riferimento/Equipaggiamento"
+printf '# Scudo\n' > "$W/Riferimento/Equipaggiamento/Scudo.md"
+printf -- '---\nunlisted: true\n---\n\n# Segreto\n' > "$W/Riferimento/Equipaggiamento/Segreto.md"
 mkdir -p "$W/Personaggi/Durga/Allegati"; printf 'webp' > "$W/Personaggi/Durga/Allegati/Ritratto.webp"
 python3 "$WIKI" write "$W" >/dev/null || fail "the Markdown wiki: exit $?"
 
@@ -104,13 +115,16 @@ plugins:
       position: footer
 YML
   # As Quartz 5 does: paths lowercased, a note named as its folder is that folder's index.html, a
-  # Markdown link becomes an extensionless href, and the file it links is copied without its .html.
+  # Markdown link becomes an extensionless href, and the file it links is copied without its .html;
+  # static/contentIndex.json maps each slug to its note's filePath, leaving out an unlisted note
+  # (and is not written at all when FAKE_QUARTZ_NO_INDEX is set).
   cat > "$Q/quartz/bootstrap-cli.mjs" <<'JS'
 import fs from "node:fs"; import path from "node:path"
 const a = process.argv.slice(2)
 if (process.env.FAKE_QUARTZ_FAIL) { console.error("broken build"); process.exit(1) }
 const out = a[a.indexOf("-o") + 1], dir = a[a.indexOf("-d") + 1]
 fs.mkdirSync(out, { recursive: true })
+const index = {}
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) =>
   e.name.startsWith(".") ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)])
 for (const file of walk(dir).filter((f) => f.endsWith(".md"))) {
@@ -127,6 +141,11 @@ for (const file of walk(dir).filter((f) => f.endsWith(".md"))) {
   })
   fs.mkdirSync(path.join(out, here), { recursive: true })
   fs.writeFileSync(path.join(out, page + ".html"), `<html><body><article>${body}</article></body></html>`)
+  if (!/^---\n[^]*?unlisted: true[^]*?\n---\n/.test(body)) index[page] = { slug: page, filePath: path.relative(dir, file), title: "" }
+}
+if (!process.env.FAKE_QUARTZ_NO_INDEX) {
+  fs.mkdirSync(path.join(out, "static"), { recursive: true })
+  fs.writeFileSync(path.join(out, "static", "contentIndex.json"), JSON.stringify(index))
 }
 fs.writeFileSync(path.join(out, "index.html"), `<html>${fs.readdirSync(dir).join(",")}</html>`)
 JS
@@ -154,6 +173,17 @@ JS
   [ -f "$TMP/Wiki_Site/personaggi/Character_Sheet.css" ] || fail "the stylesheet is not where the sheet names it"
   [ -f "$TMP/Wiki_Site/personaggi/durga/Allegati/Ritratto.webp" ] || fail "the Portrait is not where the sheet names it"
   grep -qF '<a href="./">← Durga</a>' "$SS.html" || fail "the sheet's link back: $(grep -o '<a href="[^"]*">←' "$SS.html")"
+  # Its Equipment links lead to the notes' pages, through Quartz's content index; a note the
+  # index lacks is plain text, and the report says so (ADR 0023).
+  grep -qF '<li><a href="../../riferimento/equipaggiamento/scudo">Scudo</a>, impugnato</li>' "$SS.html" \
+    || fail "an Equipment link in the site: $(grep -o '<section class="card equipment">.*</section>' "$SS.html")"
+  grep -qF '<li>Oggetto segreto</li>' "$SS.html" || fail "an Equipment link with no page should be plain text"
+  grep -q '\.md"' "$SS.html" && fail "a sheet in the site still links a .md: $(grep -o 'href="[^"]*\.md"' "$SS.html")"
+  case "$OUT" in *"Equipment links made plain text"*"personaggi/durga/durga_character_sheet"*"Riferimento/Equipaggiamento/Segreto.md"*|*"Equipment links made plain text"*"Personaggi/Durga/Durga_Character_Sheet.html: Riferimento/Equipaggiamento/Segreto.md"*) ;; *) fail "report Equipment link: $OUT";; esac
+  OUT=$(FAKE_QUARTZ_NO_INDEX=1 DMR_QUARTZ="$TMP/quartz" python3 "$SITE" build "$W" --locale it-IT) || fail "no-index build: exit $?"
+  grep -qF '<li>Scudo, impugnato</li>' "$SS.html" || fail "with no content index, Equipment links should be plain text"
+  grep -qF '<a href="./">← Durga</a>' "$SS.html" || fail "with no content index, the link back should still work"
+  case "$OUT" in *"Quartz wrote no static/contentIndex.json"*) ;; *) fail "report no index: $OUT";; esac
   grep -qF 'href="durga_character_sheet" class="internal" data-router-ignore data-no-popover="true"' "$TMP/Wiki_Site/personaggi/durga/index.html" \
     || fail "the link to the sheet does not opt out of Quartz's navigation: $(cat "$TMP/Wiki_Site/personaggi/durga/index.html")"
 
@@ -207,6 +237,10 @@ JS
     [ -n "$SHEET" ] && grep -q 'content="DM Realm"' "$SHEET" || fail "real: the Character Sheet is not a page of the site"
     [ -n "$(find "$S" -name 'durga_character_sheet' -type f)" ] && fail "real: Quartz's copy of the sheet without .html was left"
     grep -q 'character_sheet"[^>]*data-router-ignore' "$(dirname "$SHEET")/index.html" || fail "real: the link to the sheet does not opt out of Quartz's navigation"
+    HREF=$(grep -o '<a href="[^"]*">Scudo</a>' "$SHEET" | sed 's/<a href="\([^"]*\)".*/\1/')
+    T="$(dirname "$SHEET")/$HREF"
+    [ -n "$HREF" ] && { [ -f "$T.html" ] || [ -f "$T/index.html" ]; } || fail "real: the Equipment link does not lead to Scudo's page: '$HREF'"
+    grep -qF '<li>Oggetto segreto</li>' "$SHEET" || fail "real: an unlisted note's Equipment link should be plain text"
     python3 -I - "$S" <<'PY' || fail "real: a link in the site does not resolve"
 import html, os, re, sys, urllib.parse
 root, bad = sys.argv[1], []

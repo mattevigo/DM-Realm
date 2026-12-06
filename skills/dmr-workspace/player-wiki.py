@@ -17,13 +17,16 @@
           maximums, a block for each Campaign whose Party State has a section linking to the
           Character (party-state.py), named by that Campaign README's title: its known lines,
           after the DM-only filter below, as Party State last recorded them (ADR 0022);
+          and a card with the Build's Equipment section, as the wiki's copy of the note
+          writes it (ADR 0023), each item a link where the note links it;
         - in World and Homebrew notes, each section headed by one of `dm_only_headings` and
           every `%% … %%` comment removed;
         - its `#` heading moved into a frontmatter `title:`;
       and an `index.md` home page linking each part. The Workspace is never changed. Prints
       a report: what was written, the links made plain text, the sections removed by note,
       each Character left without a sheet, which Campaigns' Party State each sheet shows, the
-      known lines that could not be read and the sheet labels the Glossary lacks.
+      known lines that could not be read, each sheet with no Equipment and what in an
+      Equipment section was shown as plain text, and the sheet labels the Glossary lacks.
 
 The Config's key, read by this script alone (keys never translated):
 
@@ -37,8 +40,9 @@ The Config's key, read by this script alone (keys never translated):
 Folder names come from the Workspace Config and the Translation Glossary (rows "Chronicle",
 "Voice", "Past_Builds", "House_Rules", "Spells", "Party_State", "README"; in an English
 Workspace, those words); the Character Sheets' name and labels from its rows "Character
-Sheet", "Proficiency Bonus", "Party State", the Character layout's labels and Party State's
-known lines.
+Sheet", "Proficiency Bonus", "Party State", "Equipment", the Character layout's labels and
+Party State's known lines; the Equipment section's headings from its rows "Build" and
+"Equipment".
 
 Exit 2: bad usage, not a Workspace, no or bad `player_wiki` key. Exit 3: `output` is not an
 absolute path outside the Workspace (nor one holding it). Exit 5: `output` holds files and
@@ -504,6 +508,33 @@ def party_states(workspace, terms, files, dm_only, report):
     return states
 
 
+def equipment_section(note, build, equipment):
+    """The Markdown under the Equipment heading inside the Build section of a note (both
+    headings by their names, ignoring case), up to the next heading of the same or a higher
+    level; None when there is none. A heading inside a code block is not one."""
+    lines = split_frontmatter(note)[1].splitlines()
+    in_build = start = None
+    fence = None
+    for i, line in enumerate(lines):
+        m = CODE_FENCE.match(line)
+        if m:
+            fence = m.group(1) if fence is None else (None if m.group(1) == fence else fence)
+            continue
+        h = HEADING.match(line) if fence is None else None
+        if not h:
+            continue
+        level, text = len(h.group(1)), h.group(2).strip().casefold()
+        if start is not None and level <= start[0]:
+            return "\n".join(lines[start[1]:i])
+        if in_build is not None and level <= in_build:
+            in_build = None
+        if start is None and in_build is None and text == build.casefold():
+            in_build = level
+        elif start is None and in_build is not None and level > in_build and text == equipment.casefold():
+            start = (level, i + 1)
+    return "\n".join(lines[start[1]:]) if start else None
+
+
 class Sheets:
     """The Character Sheets of one write: their pages, and what the report says of them."""
 
@@ -517,6 +548,9 @@ class Sheets:
         self.word, self.css = character_sheet.names(self.title)
         self.files, self.links = files, links
         self.pages, self.without = {}, []
+        self.build_heading = terms.get("Build", "Build")
+        self.equipment_heading = terms.get("Equipment", "Equipment")
+        self.no_equipment, self.plain_equipment = [], []
 
     def add(self, path, raw, note):
         """The note as the wiki writes it: with the link to its sheet when it has one."""
@@ -539,13 +573,35 @@ class Sheets:
         states = self.states.get(path, [])
         if states:
             self.shown[path] = [title for title, _, _ in states]
+        section = equipment_section(note, self.build_heading, self.equipment_heading)
+        equipment_html, plain = character_sheet.equipment(section or "", self.href_from(path))
+        if not equipment_html:
+            self.no_equipment.append(path)
+        if plain:
+            self.plain_equipment.append(f"{path}: {', '.join(plain)}")
         self.pages[f"{folder}/{name}"] = character_sheet.render(
             fields, self.edition, self.labels, back=quote(path.rsplit("/", 1)[1]),
-            portrait=portrait, stylesheet=stylesheet, title_word=self.title, states=states)
+            portrait=portrait, stylesheet=stylesheet, title_word=self.title, states=states,
+            equipment_html=equipment_html)
         line = f"[{self.title}]({quote(name)})\n\n"
         front = FRONTMATTER.match(note)
         at = front.end() + (1 if note[front.end():front.end() + 1] == "\n" else 0) if front else 0
         return note[:at] + line + note[at:]
+
+    def href_from(self, path):
+        """link(target, markdown) for the sheet beside the note at path: the href of a note
+        the wiki holds (or a file it copies), relative to the sheet, else None (plain text),
+        as the wiki's copy of the note already made a link to a note left out."""
+        folder = path.rsplit("/", 1)[0]
+
+        def link(target, markdown):
+            found, _ = self.files.resolve(unquote(target) if markdown else target, path if markdown else None)
+            if not found or (found.endswith(".md") and found not in self.links.notes):
+                return None
+            if not found.endswith(".md"):
+                self.links.copy.add(found)
+            return quote(os.path.relpath(found, folder).replace(os.sep, "/"))
+        return link
 
     def write(self, out):
         for path, page in self.pages.items():
@@ -704,6 +760,12 @@ def summary(out, config, notes, copied, report, warnings, sheets):
     if sheets.without:
         lines.append("Characters without a Character Sheet:")
         lines.extend(f"- {w}" for w in sheets.without)
+    if sheets.no_equipment:
+        lines.append("Character Sheets with no Equipment (no Equipment section under Build, or an empty one):")
+        lines.extend(f"- {p}" for p in sheets.no_equipment)
+    if sheets.plain_equipment:
+        lines.append("Equipment shown as plain text on the sheets (Markdown a sheet does not render):")
+        lines.extend(f"- {p}" for p in sheets.plain_equipment)
     if sheets.labels.lacking and not sheets.english:
         lines.append("Character Sheet labels not in the Translation Glossary, written in English: "
                      + ", ".join(sheets.labels.lacking) + ".")
