@@ -56,6 +56,7 @@ With `quartz: true` in the Workspace Config, a second helper then builds it as a
    - how many links became plain text because their note is not in the wiki;
    - each World or Homebrew note and the sections removed from it. Invite the DM to name any other heading that hides a secret, or that should not have been removed, and to look over the wiki before sharing it.
    - the Character Sheets written; each Character the helper left without one, and why (a missing or unreadable stat block: `dmr-character` writes it again); and the sheet labels the Translation Glossary lacks, which stay in English until it has them;
+   - each sheet with no Equipment card, because its Build has no Equipment section or an empty one (`dmr-character` changes the Build's equipment), and what in an Equipment section the sheet showed as plain text (a table, a heading, a deeper list, an embed);
    - which Campaigns' Party State each sheet shows, as recent as that Party State's updated-at line; each Party State line the helper left off a sheet, and why. A Campaign whose Party State has no updated-at line is in the older format, its old labels unread: offer its rewrite with the `dmr-campaign` skill;
    - each note the helper gives;
    - that the wiki is a copy rewritten at every update, so edits made in it are lost, and that it is written again only when the DM asks.

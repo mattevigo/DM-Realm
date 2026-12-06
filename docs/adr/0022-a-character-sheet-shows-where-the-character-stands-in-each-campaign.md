@@ -4,6 +4,8 @@ A Character Sheet shows, beside the Build's maximums, where the Character stands
 
 *Amends [ADR 0019](0019-a-character-sheet-is-a-page-the-player-wiki-writes-from-the-stat-block.md), whose sheet showed maximums only, and [ADR 0017](0017-the-player-wiki-is-a-copy-written-outside-the-workspace.md) and structure.md's Player Wiki, under which no part of Party State reached the wiki. Party State itself is still never copied as a note.*
 
+*Amended by [ADR 0023](0023-a-character-sheet-shows-the-builds-equipment-as-written.md): the sheet also shows the Build's Equipment, which is the Build's, not Party State's; the Party treasure and the charges spent stay as this ADR keeps them.*
+
 ## Where the script reads it
 
 - **The notes**: the Party State note (named by the Translation Glossary) of every Campaign folder, whatever the Config's `player_wiki` lists. `chronicles` decides which Chronicles are copied, not which Campaigns' state reaches a sheet, and no Config key is added.

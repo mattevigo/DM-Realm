@@ -2,6 +2,12 @@
 
 What changed in each release of DM Realm. Claude Code updates an installed copy when a new version is published. The guide at [mattevigo.github.io/DM-Realm](https://mattevigo.github.io/DM-Realm/) always describes the latest release.
 
+## Unreleased
+
+### Added
+
+- **Equipment on the Character Sheet.** The Player Wiki's sheet now shows what the Character carries, as its Build's Equipment section says it: the items, what is worn or wielded, the coins and the attuned items, written as you wrote them. Each item the Character's wiki page links is a link on the sheet too, to the item's page, in the website as well. The shared treasure and the charges spent stay where they were: off the sheet, and in each Campaign's Party State block.
+
 ## 1.0.0 — 2026-11-26
 
 ### Added
