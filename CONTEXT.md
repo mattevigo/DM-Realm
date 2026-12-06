@@ -106,8 +106,12 @@ _Avoid_: PC, player character, hero, sheet
 A Character's game statistics at one moment — species, class and level, abilities, features, spells, equipment. A Character has one current Build; before a level-up or rebuild the current one is kept as a past Build.
 _Avoid_: Sheet, version, snapshot
 
+**Equipment**:
+The part of a Build that is the Character's own things: each item it carries, with what is worn or wielded, its coins, and which items are attuned. It is the Build's, not a Campaign's: what a Character has spent from an item is Party State's, and so is the treasure the party holds in common.
+_Avoid_: inventory, gear, Party treasure (which the party holds in common)
+
 **Character Sheet**:
-A Character's Stat block laid out as a page of its own for its player to read in the Player Wiki, in the D&D character sheet's conventions but in DM Realm's own design and the Workspace Language. It shows what the Build allows and, beside it, where the Character stands in each Campaign whose Party State has it, as Party State last recorded it; it never shows the DM's own words in Party State, nor anything the players must not see. It is read-only: nothing is tracked on it. It is never kept in the Workspace: the Player Wiki writes one for every Character it copies, again at every update.
+A Character's Stat block laid out as a page of its own for its player to read in the Player Wiki, in the D&D character sheet's conventions but in DM Realm's own design and the Workspace Language. It shows what the Build allows and the Build's Equipment and, beside them, where the Character stands in each Campaign whose Party State has it, as Party State last recorded it; it never shows the DM's own words in Party State, nor anything the players must not see. It is read-only: nothing is tracked on it. It is never kept in the Workspace: the Player Wiki writes one for every Character it copies, again at every update.
 _Avoid_: PDF export, printout, Build (which is the statistics, not their layout)
 
 **Transfer**:
