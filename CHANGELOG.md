@@ -2,7 +2,7 @@
 
 What changed in each release of DM Realm. Claude Code updates an installed copy when a new version is published. The guide at [mattevigo.github.io/DM-Realm](https://mattevigo.github.io/DM-Realm/) always describes the latest release.
 
-## Unreleased
+## 1.1.0 — 2026-12-07
 
 ### Added
 
