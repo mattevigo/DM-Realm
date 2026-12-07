@@ -62,6 +62,16 @@ note "$W/Strumenti_del_DM/Glossario_delle_Traduzioni.md" <<'MD'
 | DEX | DES | Traduzione Ufficiale | |
 | Spellcasting | Incantesimi | Traduzione Ufficiale | |
 | Features and Traits | Privilegi e Tratti | ripiego | |
+| Equipment | Equipaggiamento | Traduzione Ufficiale | |
+MD
+note "$W/Riferimento/Equipaggiamento/Scudo.md" <<'MD'
+# Scudo
+MD
+note "$W/Riferimento/Equipaggiamento/Corda_di_Canapa.md" <<'MD'
+# Corda di Canapa
+MD
+note "$W/Campagne/Eroi/Homebrew_Oggetti_Magici/Anello_di_Kalista.md" <<'MD'
+# Anello di Kalista
 MD
 note "$W/Riferimento/Incantesimi/Livello_3/Palla_di_Fuoco.md" <<'MD'
 ---
@@ -225,6 +235,26 @@ Viene da [[Porto_Grigio]] e combatte come [[Goblin_Pallido|un goblin]].
 ## Build
 
 Lancia [[Palla_di_Fuoco]].
+
+### Equipaggiamento
+
+- [[Scudo]], *impugnato*
+- [[Riferimento/Equipaggiamento/Scudo|Scudo di Ferro]] di riserva
+- [Corda di canapa](../../Riferimento/Equipaggiamento/Corda_di_Canapa.md) (15 m)
+- [[Campagne/Eroi/Homebrew_Oggetti_Magici/Anello_di_Kalista|Anello di Kalista]], in sintonia
+- Zaino
+  - Razioni (5 giorni)
+  - Torcia & acciarino <nuovo>
+    - Esca
+- **Monete:** 69 mo
+- **Oggetti in sintonia:** Anello di Kalista
+
+| Oggetto | Peso |
+| --- | --- |
+
+## Altro
+
+Non è equipaggiamento.
 MD
 note "$W/Personaggi/Durga/Build_Passate/Durga_01.md" <<'MD'
 ---
@@ -406,7 +436,35 @@ awk 'BEGIN{n=0} /^---$/{n++; next} n>=2' "$D" > "$TMP/durga_body"
 [ "$(sed -n 2p "$TMP/durga_body")" = "[Scheda del Personaggio](Durga_Scheda_del_Personaggio.html)" ] \
   || fail "the link to the sheet is not the body's first line: $(head -3 "$TMP/durga_body")"
 sed '1,3d' "$TMP/durga_body" > "$TMP/durga_rest"
-printf '## Identità\n\nViene da [[Porto_Grigio]] e combatte come [[Goblin_Pallido|un goblin]].\n\n## Build\n\nLancia [[Palla_di_Fuoco]].\n' > "$TMP/durga_expected"
+cat > "$TMP/durga_expected" <<'MD'
+## Identità
+
+Viene da [[Porto_Grigio]] e combatte come [[Goblin_Pallido|un goblin]].
+
+## Build
+
+Lancia [[Palla_di_Fuoco]].
+
+### Equipaggiamento
+
+- [[Scudo]], *impugnato*
+- [[Riferimento/Equipaggiamento/Scudo|Scudo di Ferro]] di riserva
+- [Corda di canapa](../../Riferimento/Equipaggiamento/Corda_di_Canapa.md) (15 m)
+- Anello di Kalista, in sintonia
+- Zaino
+  - Razioni (5 giorni)
+  - Torcia & acciarino <nuovo>
+    - Esca
+- **Monete:** 69 mo
+- **Oggetti in sintonia:** Anello di Kalista
+
+| Oggetto | Peso |
+| --- | --- |
+
+## Altro
+
+Non è equipaggiamento.
+MD
 cmp -s "$TMP/durga_rest" "$TMP/durga_expected" || fail "the rest of Durga's note changed: $(cat "$TMP/durga_rest")"
 grep -c 'Scheda_del_Personaggio' "$D" | grep -qx 1 || fail "the sheet is linked more than once"
 for s in '<title>Durga — Scheda del Personaggio</title>' '<h1>Durga</h1>' 'Media, Umana, Chierica (Dominio dell&#x27;Inganno)' \
@@ -430,6 +488,23 @@ for s in '<title>Durga — Scheda del Personaggio</title>' '<h1>Durga</h1>' 'Med
   has "$SH" "$s" "Durga's sheet"
 done
 lacks "$SH" 'Tiri Salvezza' "a 2024 sheet's saves are in its abilities, not a list"
+# The Build's Equipment, as the wiki's copy of the note writes it: the last card of the left
+# column; a link to a note the wiki holds is a link, any other plain text; bold, italic, one
+# level of nesting; the rest as plain text, and the report names it (ADR 0023).
+for s in '<section class="card equipment"><h2>Equipaggiamento</h2><ul class="equipment-list">' \
+         '<li><a href="../../Riferimento/Equipaggiamento/Scudo.md">Scudo</a>, <em>impugnato</em></li>' \
+         '<li><a href="../../Riferimento/Equipaggiamento/Scudo.md">Scudo di Ferro</a> di riserva</li>' \
+         '<li><a href="../../Riferimento/Equipaggiamento/Corda_di_Canapa.md">Corda di canapa</a> (15 m)</li>' \
+         '<li>Anello di Kalista, in sintonia</li>' \
+         '<li>Zaino<ul><li>Razioni (5 giorni)</li><li>Torcia &amp; acciarino &lt;nuovo&gt;</li><li>Esca</li></ul></li>' \
+         '<li><strong>Monete:</strong> 69 mo</li>' \
+         '<p>| Oggetto | Peso |<br>| --- | --- |</p></section></div>'; do
+  has "$SH" "$s" "Durga's Equipment"
+done
+lacks "$SH" 'Non è equipaggiamento' "the section ends at the next heading"
+lacks "$SH" 'Anello_di_Kalista' "a link to a note the wiki leaves out"
+awk '/class="column"/{n++} n==1' "$SH" | grep -q 'card equipment' || fail "the Equipment card is not in the left column"
+case "$(sed -n 's/.*<section class="card facts">.*<section class="card equipment">.*/ok/p' "$SH")" in ok) ;; *) fail "Equipment is not after Senses and Languages";; esac
 # Every skill is on the sheet with its ability, not only the fence's proficient ones; one row each.
 [ "$(grep -o 'class="row-ability"' "$SH" | wc -l | tr -d ' ')" = 18 ] || fail "Durga's sheet does not list the 18 skills"
 [ "$(grep -o '>Intuizione <' "$SH" | wc -l | tr -d ' ')" = 1 ] || fail "a proficient skill is listed twice"
@@ -478,6 +553,8 @@ case "$OUT_TEXT" in *"Mondo/Aerth/Aerth.md: 1 %% comment"*) ;; *) fail "report c
 case "$OUT_TEXT" in *"Character Sheets written: 2, with Scheda_del_Personaggio.css"*) ;; *) fail "report sheets: $OUT_TEXT";; esac
 case "$OUT_TEXT" in *"Personaggi/Senza/Senza.md: it has no stat block"*) ;; *) fail "report no fence: $OUT_TEXT";; esac
 case "$OUT_TEXT" in *"Personaggi/Rotto/Rotto.md: its stat block cannot be read"*) ;; *) fail "report bad fence: $OUT_TEXT";; esac
+case "$OUT_TEXT" in *"with no Equipment"*"- Personaggi/Brom/Brom.md"*) ;; *) fail "report no Equipment: $OUT_TEXT";; esac
+case "$OUT_TEXT" in *"Equipment shown as plain text"*"- Personaggi/Durga/Durga.md: a list nested more than one level, a table"*) ;; *) fail "report plain Equipment: $OUT_TEXT";; esac
 case "$OUT_TEXT" in *"not in the Translation Glossary, written in English: "*"Proficiency Bonus"*) ;; *) fail "report labels: $OUT_TEXT";; esac
 case "$OUT_TEXT" in *"English: "*"Classe Armatura"*|*"English: "*"Character Sheet"*) fail "report lists a label the Glossary has: $OUT_TEXT";; esac
 

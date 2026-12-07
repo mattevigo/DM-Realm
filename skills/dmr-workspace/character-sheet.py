@@ -7,8 +7,9 @@ the pages share.
 The page is rendered from the Character's ```statblock fence (layout `DM Realm Character`),
 never from the Build's Markdown: the same numbers. Beside them, one block per Campaign whose
 Party State has the Character shows where it stands there, read-only, from that section's
-known lines (party-state.py, ADR 0022). It is static HTML in DM Realm's own design, in the D&D character sheet's conventions:
-no script, nothing loaded from another server, system fonts, light and dark following the
+known lines (party-state.py, ADR 0022), and a card shows the Build's Equipment section as
+written (equipment(), ADR 0023). It is static HTML in DM Realm's own design, in the D&D
+character sheet's conventions: no script, nothing loaded from another server, system fonts, light and dark following the
 reader's system, one column on a phone and two from a tablet up. The Workspace's Edition
 arranges it: in 2024 each ability shows its saving throw, as that sheet does; in 2014 the
 saving throws are a list of their own.
@@ -27,7 +28,7 @@ MINUS = "−"
 LABELS = ("Character Sheet", "Level", "Player", "Armor Class", "Hit Point Maximum", "Hit Dice",
           "Initiative", "Speed", "Proficiency Bonus", "STR", "DEX", "CON", "INT", "WIS", "CHA",
           "SAVE", "Saving Throws", "Skills", "Senses", "Languages", "Attacks", "Spellcasting",
-          "Features and Traits")
+          "Features and Traits", "Equipment")
 ABBREVIATIONS = ("STR", "DEX", "CON", "INT", "WIS", "CHA")
 # Every skill with the ability it uses: the same eighteen in both Editions. Their names are
 # labels too, translated by the Glossary.
@@ -177,10 +178,146 @@ def state_blocks(states, label):
     return f'<div class="states">{"".join(out)}</div>' if out else ""
 
 
-def render(fields, edition, label, back, portrait=None, stylesheet="", title_word="", states=None):
+# --- Equipment: the Build's section, as written (ADR 0023) ---------------------------------
+
+LIST_ITEM = re.compile(r"^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]+(.*)$")
+EQ_WIKILINK = re.compile(r"(!?)\[\[([^\]\n]*)\]\]")
+EQ_MDLINK = re.compile(r"(!?)\[([^\]\n]*)\]\(<?([^)\s>]+)>?(?:[ \t]+\"[^\"\n]*\")?\)")
+BOLD = re.compile(r"\*\*(?=\S)(.+?)(?<=\S)\*\*")
+ITALIC = re.compile(r"(?<![*\w])\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?![*\w])")
+SLOT = re.compile("\x00(\\d+)\x00")
+# The lines the sheet does not render, and what the report calls them.
+UNRENDERED = ((re.compile(r"#{1,6}[ \t]"), "a heading"), (re.compile(r"\|"), "a table"),
+              (re.compile(r">"), "a quote or callout"), (re.compile(r"```|~~~"), "a code block"),
+              (re.compile(r"(?:[-*_][ \t]*){3,}$"), "a rule"), (re.compile(r"<[a-zA-Z/!]"), "HTML"))
+
+
+def unrendered(line):
+    """What the report calls a line the sheet does not render, or None."""
+    stripped = line.strip()
+    for pattern, what in UNRENDERED:
+        if pattern.match(stripped):
+            return what
+    return None
+
+
+def link_words(target):
+    """A wikilink's text when it has no alias: its note's name, `_` shown as spaces."""
+    name = re.split(r"[#^]", target, 1)[0].strip().rsplit("/", 1)[-1]
+    if name.endswith(".md"):
+        name = name[:-3]
+    return name.replace("_", " ")
+
+
+def inline(text, link, outside):
+    """One line of the section as HTML: its links (an href from link(target, markdown), or
+    plain text when that gives None), **bold** and *italic*; an embed shown as its name."""
+    slots = []
+
+    def hold(piece):
+        slots.append(piece)
+        return f"\x00{len(slots) - 1}\x00"
+
+    def anchor(href, shown):
+        return hold(f'<a href="{esc(href)}">{esc(shown)}</a>' if href else esc(shown))
+
+    def wikilink(m):
+        target, _, alias = m.group(2).partition("|")
+        shown = alias.strip() or link_words(target)
+        if m.group(1):
+            outside.append("an embed")
+            return hold(esc(shown))
+        file_part = re.split(r"[#^]", target, 1)[0].strip()
+        return anchor(link(file_part, False) if file_part else None, shown)
+
+    def mdlink(m):
+        shown, url = m.group(2), m.group(3)
+        if m.group(1):
+            outside.append("an embed")
+            return hold(esc(shown))
+        if re.match(r"https?:", url, re.I):
+            return anchor(url, shown)
+        if re.match(r"[a-z][a-z0-9+.-]*:", url, re.I) or url.startswith("#"):
+            return hold(esc(shown))
+        return anchor(link(url.split("#", 1)[0], True), shown)
+
+    text = EQ_MDLINK.sub(mdlink, EQ_WIKILINK.sub(wikilink, text))
+    text = ITALIC.sub(r"<em>\1</em>", BOLD.sub(r"<strong>\1</strong>", esc(text)))
+    return SLOT.sub(lambda m: slots[int(m.group(1))], text)
+
+
+def equipment(markdown, link):
+    """(the Equipment card's inner HTML, "" when the section holds nothing; what in it was
+    shown as plain text, for the report). The section is rendered as written, never
+    interpreted: list items with one level of nesting, paragraphs, **bold** and *italic*.
+    link(target, markdown) is the href of a link's target, or None for plain text."""
+    outside, blocks = [], []   # blocks: ["p", [html]] or ["list", [item]], item: [html, [html], indent]
+    top, blank, fence = None, False, None
+    for raw in markdown.splitlines():
+        line = raw.rstrip()
+        if not line.strip() and fence is None:
+            blank = True
+            continue
+        mark = re.match(r"[ \t]*(```|~~~)", line)
+        if fence is not None or mark:
+            if fence is None:
+                fence = mark.group(1)
+            elif mark and mark.group(1) == fence:
+                fence = None
+        what = "a code block" if fence is not None or mark else unrendered(line)
+        item = LIST_ITEM.match(line) if what is None else None
+        if item:
+            indent = len(item.group(1).expandtabs(4))
+            piece = inline(item.group(2), link, outside)
+            if blocks and blocks[-1][0] == "list" and indent > top:
+                last = blocks[-1][1][-1]
+                if last[2] is None:
+                    last[2] = indent
+                elif indent > last[2]:
+                    outside.append("a list nested more than one level")
+                last[1].append(piece)
+            else:
+                if not blocks or blocks[-1][0] != "list":
+                    blocks.append(["list", []])
+                    top = indent
+                blocks[-1][1].append([piece, [], None])
+            blank = False
+            continue
+        if what:
+            outside.append(what)
+            piece = esc(line.strip())
+        else:
+            piece = inline(line.strip(), link, outside)
+        if blocks and blocks[-1][0] == "list" and not blank and raw[:1] in (" ", "\t") and not what:
+            last = blocks[-1][1][-1]
+            if last[1]:
+                last[1][-1] += " " + piece
+            else:
+                last[0] += " " + piece
+        elif blocks and blocks[-1][0] == "p" and not blank:
+            blocks[-1][1].append(piece)
+        else:
+            blocks.append(["p", [piece]])
+        blank = False
+    out = []
+    for kind, content in blocks:
+        if kind == "p":
+            out.append("<p>" + "<br>".join(content) + "</p>")
+            continue
+        rows = []
+        for piece, nested, _ in content:
+            sub = "<ul>" + "".join(f"<li>{n}</li>" for n in nested) + "</ul>" if nested else ""
+            rows.append(f"<li>{piece}{sub}</li>")
+        out.append(f'<ul class="equipment-list">{"".join(rows)}</ul>')
+    return "".join(out), list(dict.fromkeys(outside))
+
+
+def render(fields, edition, label, back, portrait=None, stylesheet="", title_word="", states=None,
+           equipment_html=""):
     """The sheet's HTML. fields: the fence's (key, value) pairs; back: the href of the
     Character's own page; portrait: the href of its Portrait, or None; states: where the
-    Character stands in each Campaign, as state_blocks() takes them."""
+    Character stands in each Campaign, as state_blocks() takes them; equipment_html: the
+    Equipment card's inner HTML, as equipment() gives it, or "" for no card."""
     v = dict(fields)
     name = v.get("name", "")
     level = v.get("level")
@@ -247,6 +384,8 @@ def render(fields, edition, label, back, portrait=None, stylesheet="", title_wor
             facts.append(f'<div class="fact"><h3>{esc(label(word))}</h3><p>{esc(v[key])}</p></div>')
     if facts:
         left.append(f'<section class="card facts">{"".join(facts)}</section>')
+    if equipment_html:
+        left.append(card(label("Equipment"), equipment_html, "equipment"))
 
     right = []
     if v.get("actions"):
@@ -404,6 +543,12 @@ h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); line-height: 1.1; }
 .slots li {
   padding: 4px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 0.9rem;
 }
+.equipment p { margin: 0 0 8px; }
+.equipment-list { margin: 0 0 8px; padding-left: 1.2em; }
+.equipment p:last-child, .equipment-list:last-child { margin-bottom: 0; }
+.equipment-list li { padding: 3px 0; }
+.equipment-list ul { margin: 2px 0 0; padding-left: 1.2em; }
+.equipment a { color: var(--accent); text-underline-offset: 2px; }
 .states { display: grid; gap: 12px; margin-bottom: 12px; }
 .state { border-left: 4px solid var(--accent); }
 .state .eyebrow { margin-bottom: 2px; }

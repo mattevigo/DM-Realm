@@ -19,7 +19,9 @@
         - each Character Sheet the Markdown wiki holds is put where Quartz links it: Quartz
           publishes the sheet, which a note links to, as a file without its .html; the sheet
           takes that path plus .html, as Quartz's own pages do, with its stylesheet and
-          Portrait at the paths it names and its link back to the Character's page;
+          Portrait at the paths it names and its link back to the Character's page; each
+          link of its Equipment to another note leads to that note's page, found in Quartz's
+          static/contentIndex.json (its filePath -> slug), or is made plain text (ADR 0023);
         - the site is built into a temporary folder beside the site folder, and replaces it
           only when the build succeeds; the site folder's dot-entries are kept, and it is
           marked by a .dm-realm-player-wiki-site file.
@@ -36,6 +38,7 @@ did not write. Exit 6: the pinned Quartz's default configuration is not as DM Re
 expects. Exit 7: no Node 22 or later. Exit 8: Quartz could not be downloaded or installed.
 Exit 9: the build failed; the previous site is as it was. Nothing is deleted on any error.
 """
+import html
 import importlib.util
 import hashlib
 import json
@@ -207,6 +210,33 @@ def config_text(home, title, locale):
 
 SHEET_MARK = b'<meta name="generator" content="DM Realm">'
 REF = re.compile(r'(href|src)="([^"]*)"')
+NOTE_LINK = re.compile(r'<a href="([^"]*)">(.*?)</a>', re.S)
+CONTENT_INDEX = os.path.join("static", "contentIndex.json")
+
+
+def page_slugs(built):
+    """{a note's path in the Markdown wiki: the slug of its page}, from the content index
+    Quartz writes; None when the site has none."""
+    try:
+        with open(os.path.join(built, CONTENT_INDEX), encoding="utf-8") as f:
+            index = json.load(f)
+    except (OSError, ValueError):
+        return None
+    slugs = {}
+    for slug, entry in index.items() if isinstance(index, dict) else ():
+        path = entry.get("filePath") if isinstance(entry, dict) else None
+        if isinstance(path, str):
+            slugs.setdefault(posixpath.normpath(path.replace(os.sep, "/")), entry.get("slug") or slug)
+    return slugs
+
+
+def page_href(slug, here):
+    """The href of the page at slug from the folder here, as Quartz writes its own links:
+    without .html, and a folder's index as the folder."""
+    if slug == "index" or slug.endswith("/index"):
+        rel = posixpath.relpath(posixpath.dirname(slug) or ".", here or ".")
+        return "./" if rel == "." else rel + "/"
+    return player_wiki.quote(posixpath.relpath(slug, here or "."))
 
 
 def digest(path):
@@ -242,6 +272,8 @@ def place_sheets(wiki, built):
         if rel.endswith(".html"):
             pages.append(rel)
     notes, placed = [], 0
+    slugs = page_slugs(built)
+    unlinked = []
     for rel in sorted(sheets):
         source = os.path.join(wiki, rel)
         published = [p for p in by_digest.get(digest(source), []) if not p.endswith(".html")]
@@ -256,6 +288,23 @@ def place_sheets(wiki, built):
         with open(source, encoding="utf-8") as f:
             text = f.read()
         back = character_page(built, pages, at)
+        folder = posixpath.dirname(rel)
+        own = posixpath.join(folder, posixpath.basename(folder) + ".md")
+
+        def note_link(m):
+            """A link to a note: back to the Character's page, else to the note's page."""
+            ref = html.unescape(m.group(1))
+            plain = player_wiki.unquote(ref.split("#", 1)[0])
+            if not local(ref) or not plain.endswith(".md"):
+                return m.group(0)
+            note = posixpath.normpath(posixpath.join(folder, plain))
+            if note == own:
+                return f'<a href="{html.escape(back, quote=True)}">{m.group(2)}</a>' if back else m.group(0)
+            slug = slugs.get(note) if slugs else None
+            if not slug:
+                unlinked.append(f"{rel}: {note}")
+                return m.group(2)
+            return f'<a href="{html.escape(page_href(slug, here), quote=True)}">{m.group(2)}</a>'
 
         def rewrite(m):
             attr, ref = m.group(1), m.group(2)
@@ -263,7 +312,7 @@ def place_sheets(wiki, built):
                 return m.group(0)
             plain = player_wiki.unquote(ref)
             if plain.endswith(".md"):
-                return f'{attr}="{back}"' if back else m.group(0)
+                return m.group(0)
             wanted = posixpath.normpath(posixpath.join(here, plain))
             src = os.path.normpath(os.path.join(os.path.dirname(source), plain))
             if not wanted.startswith("..") and os.path.isfile(src):
@@ -271,13 +320,19 @@ def place_sheets(wiki, built):
                 os.makedirs(os.path.dirname(dest), exist_ok=True)
                 shutil.copy2(src, dest)
             return m.group(0)
-        text = REF.sub(rewrite, text)
+        text = REF.sub(rewrite, NOTE_LINK.sub(note_link, text))
         if not back:
             notes.append(f"{rel}: no page of the site links it, so its link back leads nowhere.")
         os.makedirs(os.path.join(built, here), exist_ok=True)
         with open(os.path.join(built, target), "w", encoding="utf-8") as f:
             f.write(text)
         placed += 1
+    if unlinked and slugs is None:
+        notes.append(f"Quartz wrote no {CONTENT_INDEX}, so the Character Sheets' Equipment "
+                     "links are plain text.")
+    elif unlinked:
+        notes.append("Equipment links made plain text (the site has no page for their note): "
+                     + ", ".join(unlinked) + ".")
     return placed, notes
 
 
